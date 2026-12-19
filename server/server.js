@@ -439,12 +439,6 @@ function handleIncomeWebhook(code, requestBody) {
         console.log(
           `Plaid had trouble processing documents for the user with the Plaid user ID of ${plaidUserId}. You should ask them to try again.`
         );
-      } else if (
-        verificationStatus === "VERIFICATION_STATUS_PENDING_APPROVAL"
-      ) {
-        console.log(
-          `Plaid is waiting for the user with the Plaid user ID of ${plaidUserId} to approve their income verification.`
-        );
       }
       break;
     // The legacy version of the webhook above. Integrations created under the
