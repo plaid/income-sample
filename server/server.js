@@ -46,7 +46,7 @@ const plaidClient = new PlaidClient({
  * @returns {Object | string | Error} something safe to log
  */
 const describeError = function (error) {
-  if (error.body != null) {
+  if (error instanceof PlaidError && typeof error.body === "object" && error.body !== null) {
     // Plaid tells us what went wrong in the response body
     return error.body;
   }
@@ -365,7 +365,7 @@ app.post("/server/update_webhook", async (req, res, next) => {
 
 const errorHandler = function (err, req, res, next) {
   console.error("Your error:", describeError(err));
-  if (err.body != null) {
+  if (err instanceof PlaidError && typeof err.body === "object" && err.body !== null) {
     res.status(500).send(err.body);
   } else {
     res.status(500).send({
