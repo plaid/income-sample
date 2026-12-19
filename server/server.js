@@ -2,7 +2,7 @@
 require("dotenv").config();
 const fs = require("fs/promises");
 const express = require("express");
-const { Configuration, PlaidEnvironments, PlaidApi } = require("plaid");
+const { PlaidClient, PlaidEnvironment, PlaidError } = require("plaid");
 const { v4: uuidv4 } = require("uuid");
 
 const APP_PORT = process.env.APP_PORT || 8080;
@@ -21,33 +21,36 @@ const app = express();
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 
+const PLAID_ENVIRONMENTS = {
+  sandbox: PlaidEnvironment.Sandbox,
+  production: PlaidEnvironment.Production,
+};
+
+// The client sends requests to production when no environment is set, so
+// fail fast on an unknown PLAID_ENV.
+if (!Object.hasOwn(PLAID_ENVIRONMENTS, process.env.PLAID_ENV)) {
+  throw new Error(`Unknown PLAID_ENV '${process.env.PLAID_ENV}'`);
+}
+
 // Set up the Plaid client
-const plaidConfig = new Configuration({
-  basePath: PlaidEnvironments[process.env.PLAID_ENV],
-  baseOptions: {
-    headers: {
-      "PLAID-CLIENT-ID": process.env.PLAID_CLIENT_ID,
-      "PLAID-SECRET": process.env.PLAID_SECRET,
-      "Plaid-Version": "2020-09-14",
-    },
-  },
+const plaidClient = new PlaidClient({
+  environment: PLAID_ENVIRONMENTS[process.env.PLAID_ENV],
+  clientId: process.env.PLAID_CLIENT_ID,
+  secret: process.env.PLAID_SECRET,
+  version: "2020-09-14",
 });
 
-const plaidClient = new PlaidApi(plaidConfig);
-
 /**
- * Extracts the useful, loggable part of an error. Axios attaches a `config`
- * object to its errors that contains the outgoing request headers -- including
- * our PLAID-SECRET -- so we never log one of those wholesale.
+ * Extracts the useful, loggable part of an error.
  * @param {Error} error
  * @returns {Object | string | Error} something safe to log
  */
 const describeError = function (error) {
-  if (error.response?.data != null) {
+  if (error instanceof PlaidError && typeof error.body === "object" && error.body !== null) {
     // Plaid tells us what went wrong in the response body
-    return error.response.data;
+    return error.body;
   }
-  return error.isAxiosError ? error.message : error;
+  return error instanceof PlaidError ? error.message : error;
 };
 
 // Instead of using a database to store our user's Plaid ID, we're writing it
@@ -201,7 +204,7 @@ app.post("/appServer/generate_link_token", async (req, res, next) => {
       console.log(
         `Here's your token object: ${JSON.stringify(newIncomeTokenObject)}`
       );
-      response = await plaidClient.linkTokenCreate(newIncomeTokenObject);
+      response = await plaidClient.link.createToken(newIncomeTokenObject);
     } else {
       // Liabilities isn't a user-based product, so this Link token still
       // identifies the end user with the `user` object.
@@ -211,9 +214,9 @@ app.post("/appServer/generate_link_token", async (req, res, next) => {
         products: ["liabilities"],
         webhook: webhookUrl,
       };
-      response = await plaidClient.linkTokenCreate(newLiabilitiesTokenObject);
+      response = await plaidClient.link.createToken(newLiabilitiesTokenObject);
     }
-    res.json(response.data);
+    res.json(response);
   } catch (error) {
     console.log(`Running into an error!`);
     next(error);
@@ -226,11 +229,11 @@ app.post("/appServer/generate_link_token", async (req, res, next) => {
  */
 app.post("/appServer/swap_public_token", async (req, res, next) => {
   try {
-    const response = await plaidClient.itemPublicTokenExchange({
+    const response = await plaidClient.item.exchangePublicToken({
       public_token: req.body.public_token,
     });
-    console.log(`You got back ${JSON.stringify(response.data)}`);
-    await updateUserRecord(FIELD_ACCESS_TOKEN, response.data.access_token);
+    console.log(`You got back ${JSON.stringify(response)}`);
+    await updateUserRecord(FIELD_ACCESS_TOKEN, response.access_token);
     res.json({ status: "success" });
   } catch (error) {
     next(error);
@@ -254,10 +257,10 @@ app.post("/appServer/income_was_successful", async (req, res, next) => {
  */
 app.get("/appServer/fetch_liabilities", async (req, res, next) => {
   try {
-    const response = await plaidClient.liabilitiesGet({
+    const response = await plaidClient.liabilities.get({
       access_token: userRecord[FIELD_ACCESS_TOKEN],
     });
-    res.json(response.data);
+    res.json(response);
   } catch (error) {
     next(error);
   }
@@ -291,12 +294,12 @@ const fetchOrCreatePlaidUserId = async () => {
     console.log(`Got a client user ID of ${userId}`);
     // /user/create is idempotent, so calling it again with a client_user_id
     // we've already used returns the existing user rather than erroring.
-    const response = await plaidClient.userCreate({
+    const response = await plaidClient.user.create({
       client_user_id: userId,
       with_upgraded_user: true,
     });
-    console.log(`New Plaid user is ${JSON.stringify(response.data)}`);
-    const newPlaidUserId = response.data.user_id;
+    console.log(`New Plaid user is ${JSON.stringify(response)}`);
+    const newPlaidUserId = response.user_id;
     await updateUserRecord(FIELD_PLAID_USER_ID, newPlaidUserId);
     return newPlaidUserId;
   } else {
@@ -310,10 +313,10 @@ const fetchOrCreatePlaidUserId = async () => {
  */
 app.get("/appServer/get_payroll_income", async (req, res, next) => {
   try {
-    const response = await plaidClient.creditPayrollIncomeGet({
+    const response = await plaidClient.credit.getPayrollIncome({
       user_id: userRecord[FIELD_PLAID_USER_ID],
     });
-    res.json(response.data);
+    res.json(response);
   } catch (error) {
     next(error);
   }
@@ -324,13 +327,13 @@ app.get("/appServer/get_payroll_income", async (req, res, next) => {
  */
 app.get("/appServer/get_bank_income", async (req, res, next) => {
   try {
-    const response = await plaidClient.creditBankIncomeGet({
+    const response = await plaidClient.credit.getBankIncome({
       user_id: userRecord[FIELD_PLAID_USER_ID],
       options: {
         count: 3,
       },
     });
-    res.json(response.data);
+    res.json(response);
   } catch (error) {
     next(error);
   }
@@ -350,11 +353,11 @@ app.post("/server/update_webhook", async (req, res, next) => {
     // Update the one we have in memory
     webhookUrl = req.body.newUrl;
     const access_token = userRecord[FIELD_ACCESS_TOKEN];
-    const updateResponse = await plaidClient.itemWebhookUpdate({
+    const updateResponse = await plaidClient.item.updateWebhook({
       access_token: access_token,
       webhook: req.body.newUrl,
     });
-    res.json(updateResponse.data);
+    res.json(updateResponse);
   } catch (error) {
     next(error);
   }
@@ -362,8 +365,8 @@ app.post("/server/update_webhook", async (req, res, next) => {
 
 const errorHandler = function (err, req, res, next) {
   console.error("Your error:", describeError(err));
-  if (err.response?.data != null) {
-    res.status(500).send(err.response.data);
+  if (err instanceof PlaidError && typeof err.body === "object" && err.body !== null) {
+    res.status(500).send(err.body);
   } else {
     res.status(500).send({
       error_code: "OTHER_ERROR",
@@ -435,12 +438,6 @@ function handleIncomeWebhook(code, requestBody) {
       ) {
         console.log(
           `Plaid had trouble processing documents for the user with the Plaid user ID of ${plaidUserId}. You should ask them to try again.`
-        );
-      } else if (
-        verificationStatus === "VERIFICATION_STATUS_PENDING_APPROVAL"
-      ) {
-        console.log(
-          `Plaid is waiting for the user with the Plaid user ID of ${plaidUserId} to approve their income verification.`
         );
       }
       break;
