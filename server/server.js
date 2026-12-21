@@ -273,7 +273,7 @@ app.get("/appServer/fetch_liabilities", async (req, res, next) => {
  * Under the New User APIs, /user/create returns a single `user_id` rather than
  * a `user_token`. That user_id is the identifier you pass to Link and to every
  * Income endpoint, and it's also what Plaid sends back on user-based webhooks.
- * Setting `with_upgraded_user` opts integrations that predate December 10, 2025
+ * Setting `with_upgraded_user` opts integrations that predate August 17, 2026
  * into the new behavior.
  *
  * Newly created users get a `usr_`-prefixed ID. Users you created before
@@ -431,7 +431,7 @@ function handleIncomeWebhook(code, requestBody) {
       const plaidUserId = requestBody.user_id;
       if (verificationStatus === "VERIFICATION_STATUS_PROCESSING_COMPLETE") {
         console.log(
-          `Plaid has successfully completed payroll processing for the user with the Plaid user ID of ${plaidUserId}. You should probably call /paystubs/get to refresh your data.`
+          `Plaid has successfully completed income verification for the user with the Plaid user ID of ${plaidUserId}. You should probably call /credit/payroll_income/get to refresh your data.`
         );
       } else if (
         verificationStatus === "VERIFICATION_STATUS_PROCESSING_FAILED"
@@ -442,9 +442,9 @@ function handleIncomeWebhook(code, requestBody) {
       }
       break;
     // The legacy version of the webhook above. Integrations created under the
-    // New User APIs never receive it. If you're migrating, Plaid sends both
-    // versions in parallel -- handle one or the other, or you'll process every
-    // event twice.
+    // New User APIs never receive it. Integrations that haven't migrated keep
+    // receiving only this legacy version, so keep handling it until you
+    // migrate.
     case "INCOME_VERIFICATION":
       break;
     default:
