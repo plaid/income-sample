@@ -1,5 +1,5 @@
 >[!IMPORTANT]
-> For most use cases, Plaid Income has been superseded by Plaid Check. Plaid Income should only be used for use cases not covered by Plaid Check, like verifying non-US users or using document-based verification rather than bank-based verification. For everything else, see the [Plaid Check Quickstart](https://github.com/plaid/credit-quickstart). 
+> For most use cases, Plaid Income has been superseded by Plaid Check. Plaid Income should only be used for use cases not covered by Plaid Check, like verifying non-US users or using Payroll or Document Income. New integrations with US end users should use Plaid Check Income Insights instead of the Bank Income flow. For everything else, see the [Plaid Check Quickstart](https://github.com/plaid/credit-quickstart) and [Migrate from Income to Plaid Check](https://plaid.com/docs/check/migrate-from-income/). 
 
 # Plaid Income Sample
 
@@ -36,6 +36,8 @@ When you first start up the app, you'll be prompted to connect to a bank to load
 > When adding **liabilities** in the Sandbox environment, you must select a liabilities-compatible account, like a credit card. Picking an account that doesn't work with liabilities will cause link to fail with a "no supported liabilities accounts" error.
 >
 > When adding **bank income** in the Sandbox environment, you must use a non-OAuth bank (like Houndstooth Bank) and supply the credentials **`user_bank_income`** and **`{}`** and the MFA code of `1234` if you're asked for it. This is different from the credentials you will be shown at the bottom of the page! For more test accounts that work great with Income, see the [docs](https://plaid.com/docs/sandbox/test-credentials/#credit-and-income-testing-credentials).
+>
+> When adding **payroll income** in the Sandbox environment, pick a payroll provider that only asks for a username, password, and/or SSN (like Paycom, Paychex, or Workday) and supply the credentials **`user_good`** and **`pass_good`**, and `1234` as the last 4 digits of your SSN if you're asked for it.
 
 In the debug panel (the little accordion component at the bottom of the screen) you can update the webhook URL that this app uses, which is handy when you're testing webhooks with a tunnel like ngrok. See [Receiving webhooks](#optional-receiving-webhooks) below.
 
