@@ -16,8 +16,8 @@ interface Props {
 
 /**
  * Grabs a link token from the server, calls Link, and then either sends the
- * public token back down to the server, or just reports success back ot the
- * sever. The behavior of this changes quite a bit depending on whether
+ * public token back down to the server, or just reports success back to the
+ * server. The behavior of this changes quite a bit depending on whether
  * or not you're using Plaid Income.
  */
 
