@@ -12,7 +12,7 @@ interface BankData {
 }
 
 /**
- * Retrieves any income data form the user's bank and displays it in a
+ * Retrieves any income data from the user's bank and displays it in a
  * somewhat user-friendly format
  */
 const BankIncome = () => {
